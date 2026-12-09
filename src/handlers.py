@@ -1,0 +1,103 @@
+from aiogram import F, Router
+from aiogram.types import Message, CallbackQuery
+from aiogram.filters import CommandStart, Command
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.context import FSMContext
+
+from src.keyboards import remove_reply_buttons, start_button, inline_buttons, again_buttons
+from db.users import create_user, update_user_username, delete_user
+from src.questions import QUSTIONS
+
+router = Router()
+
+
+class Quiz(StatesGroup):
+    waiting_answer = State()
+
+
+@router.message(CommandStart())
+async def cmd_start(message: Message):
+    user = create_user(
+        telegram_id=message.from_user.id, username=message.from_user.full_name
+    )
+    await message.answer(
+        f"Привет, {message.from_user.full_name}! Я твой бот.{user}",
+        reply_markup=remove_reply_buttons,
+    )
+    await message.answer("Викторина", reply_markup=start_button)
+    print(f"команду старт вызвал пользователь {message.from_user.full_name}")
+
+
+@router.message(Command("help"))
+async def cmd_help(message: Message):
+    await message.answer(
+        f"/start - приветствие по имени\n" f"/help - показать все команды",
+        reply_markup=inline_buttons,
+    )
+
+
+@router.message(Command("rename"))
+async def cmd_rename(message: Message):
+    update_user_username(message.from_user.id, "Имарбеков")
+    await message.answer("Команда выполнена")
+
+@router.message(Command("del"))
+async def cmd_del(message: Message):
+    delete_user(message.from_user.id)
+    await message.answer("Команда выполнена")
+
+
+# FSM
+# Старт викторины по инлайн кнопке
+
+
+@router.callback_query(F.data == "start_quiz")
+async def quiz_start(callback: CallbackQuery, state: FSMContext):
+    await callback.answer("Начинаем игру!!!", show_alert=True)
+    await state.update_data(index=0, score=0)  # сохраняю прогресс
+    await state.set_state(Quiz.waiting_answer)  # присвоение состояние
+    await callback.message.answer(f"Вопрос 1: {QUSTIONS[0]['q']}")
+
+
+@router.message(Quiz.waiting_answer, F.text)
+async def handle_message(message: Message, state: FSMContext):
+    data = await state.get_data()
+    index = data["index"]
+    score = data["score"]
+
+    if message.text.strip().lower() == QUSTIONS[index]["a"]:
+        score += 1
+        await message.answer("Правильно! +1")
+    else:
+        await message.answer(f"Неверно. Правильный ответ: {QUSTIONS[index]['a']}")
+
+    index += 1
+    if index >= len(QUSTIONS):
+        await state.clear()
+        await message.answer(
+            f"Конец! Счет: {score}/{len(QUSTIONS)}", reply_markup=again_buttons
+        )
+    else:
+        await state.update_data(index=index, score=score)
+        await message.answer(f"Вопрос {index + 1}: {QUSTIONS[index]['q']}")
+
+
+@router.message(Quiz.waiting_answer)
+async def ask_for_text(message: Message):
+    await message.answer("Напиши ответ текстом.")
+
+
+@router.message(F.text.lower() == "группа")
+async def cmd_group(message: Message):
+    await message.answer("Твоя группа 72-1!")
+
+
+@router.message(F.text == "Корзина")
+async def cmd_group(message: Message):
+    await message.answer("Вот твоя корзина! ЛОВИ")
+
+
+# Эхо — повторяем любое сообщение (ВСЕГДА последний!)
+@router.message()
+async def echo(message: Message):
+    await message.answer(f"Ты написал: {message.text}")
