@@ -4,9 +4,15 @@ from aiogram.filters import CommandStart, Command
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 
-from src.keyboards import remove_reply_buttons, start_button, inline_buttons, again_buttons
-from db.users import create_user, update_user_username, delete_user
-from src.questions import QUSTIONS
+from src.keyboards import (
+    remove_reply_buttons,
+    start_button,
+    inline_buttons,
+    again_buttons,
+)
+from db.users import create_user, update_user_username, delete_user, get_user
+from db.results import get_score, save_result
+from db.questions import get_all_questions
 
 router = Router()
 
@@ -21,7 +27,7 @@ async def cmd_start(message: Message):
         telegram_id=message.from_user.id, username=message.from_user.full_name
     )
     await message.answer(
-        f"Привет, {message.from_user.full_name}! Я твой бот.{user}",
+        f"Привет, {message.from_user.full_name}! Я твой бот.",
         reply_markup=remove_reply_buttons,
     )
     await message.answer("Викторина", reply_markup=start_button)
@@ -31,15 +37,28 @@ async def cmd_start(message: Message):
 @router.message(Command("help"))
 async def cmd_help(message: Message):
     await message.answer(
-        f"/start - приветствие по имени\n" f"/help - показать все команды",
+        "/start - приветствие по имени\n"
+        "/help - показать команды\n"
+        "/score - показать счет",
         reply_markup=inline_buttons,
     )
+
+
+@router.message(Command("score"))
+async def cmd_score(message: Message):
+    user = get_user(telegram_id=message.from_user.id)
+    if not user:
+        await message.answer("Сначала старт нажми")
+        return
+    data = get_score(user_id=user["id"])
+    await message.answer(f"Твой счет: {data['correct']}/{data['total']}")
 
 
 @router.message(Command("rename"))
 async def cmd_rename(message: Message):
     update_user_username(message.from_user.id, "Имарбеков")
     await message.answer("Команда выполнена")
+
 
 @router.message(Command("del"))
 async def cmd_del(message: Message):
@@ -54,9 +73,14 @@ async def cmd_del(message: Message):
 @router.callback_query(F.data == "start_quiz")
 async def quiz_start(callback: CallbackQuery, state: FSMContext):
     await callback.answer("Начинаем игру!!!", show_alert=True)
+    questions = get_all_questions()
+    if not questions:
+        await callback.message.answer("Пока нет вопросов для викторины.")
+        return
     await state.update_data(index=0, score=0)  # сохраняю прогресс
+    await state.update_data(questions=questions)
     await state.set_state(Quiz.waiting_answer)  # присвоение состояние
-    await callback.message.answer(f"Вопрос 1: {QUSTIONS[0]['q']}")
+    await callback.message.answer(f"Вопрос 1: {questions[0]['question_text']}")
 
 
 @router.message(Quiz.waiting_answer, F.text)
@@ -64,22 +88,29 @@ async def handle_message(message: Message, state: FSMContext):
     data = await state.get_data()
     index = data["index"]
     score = data["score"]
+    questions = data["questions"]
 
-    if message.text.strip().lower() == QUSTIONS[index]["a"]:
+    question = questions[index]
+    correct_answer = question["correct_answer"]
+    is_correct = message.text.strip().lower() == correct_answer.strip().lower()
+    user = get_user(telegram_id=message.from_user.id)
+    if user:
+        save_result(user["id"], question["id"], is_correct)
+    if is_correct:
         score += 1
         await message.answer("Правильно! +1")
     else:
-        await message.answer(f"Неверно. Правильный ответ: {QUSTIONS[index]['a']}")
+        await message.answer(f"Неверно. Правильный ответ: {correct_answer}")
 
     index += 1
-    if index >= len(QUSTIONS):
+    if index >= len(questions):
         await state.clear()
         await message.answer(
-            f"Конец! Счет: {score}/{len(QUSTIONS)}", reply_markup=again_buttons
+            f"Конец! Счет: {score}/{len(questions)}", reply_markup=again_buttons
         )
     else:
         await state.update_data(index=index, score=score)
-        await message.answer(f"Вопрос {index + 1}: {QUSTIONS[index]['q']}")
+        await message.answer(f"Вопрос {index + 1}: {questions[index]['question_text']}")
 
 
 @router.message(Quiz.waiting_answer)

@@ -23,8 +23,9 @@ def update_user_username(telegram_id, new_username):
     conn.commit()
     conn.close()
 
+
 def delete_user(telegram_id):
     conn = get_db()
-    conn.execute(DELETE_USER, (telegram_id, ))
+    conn.execute(DELETE_USER, (telegram_id,))
     conn.commit()
     conn.close()
