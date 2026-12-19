@@ -1,4 +1,5 @@
-from db.queries import INSERT_RESULT, GET_SCORE_BY_USER_ID
+from db.queries import (INSERT_RESULT, GET_SCORE_BY_USER_ID,
+                        GET_HARDEST_QUESTION, GET_TOP_USERS)
 from db.database import get_db
 
 
@@ -15,3 +16,17 @@ def get_score(user_id):
     row = conn.execute(GET_SCORE_BY_USER_ID, (user_id, )).fetchone()
     conn.close()
     return dict(row) if row else {'total': 0, 'correct': 0}
+
+
+def get_hardest_question():
+    conn = get_db()
+    row = conn.execute(GET_HARDEST_QUESTION).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def get_top_users():
+    conn = get_db()
+    rows = conn.execute(GET_TOP_USERS).fetchall()
+    conn.close()
+    return [dict(row) for row in rows]

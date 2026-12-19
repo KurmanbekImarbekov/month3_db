@@ -11,7 +11,7 @@ from src.keyboards import (
     again_buttons,
 )
 from db.users import create_user, update_user_username, delete_user, get_user
-from db.results import get_score, save_result
+from db.results import get_score, save_result, get_hardest_question, get_top_users
 from db.questions import get_all_questions
 
 router = Router()
@@ -39,9 +39,33 @@ async def cmd_help(message: Message):
     await message.answer(
         "/start - приветствие по имени\n"
         "/help - показать команды\n"
-        "/score - показать счет",
+        "/score - показать счет\n"
+        "/stats - статистика викторины",
         reply_markup=inline_buttons,
     )
+
+
+@router.message(Command("stats"))
+async def cmd_stats(message: Message):
+    hardest = get_hardest_question()
+    top_users = get_top_users()
+    if hardest:
+        question_stats = (
+            f"Самый сложный вопрос: {hardest['question_text']}\n"
+            f"Правильных ответов: {hardest['correct']} из {hardest['attempts']}"
+        )
+    else:
+        question_stats = "Пока нет ответов на вопросы."
+
+    if top_users:
+        ranking = "\n".join(
+            f"{place}. {user['username'] or 'Пользователь'} — {user['correct']} правильных"
+            for place, user in enumerate(top_users, start=1)
+        )
+        users_stats = f"Топ пользователей:\n{ranking}"
+    else:
+        users_stats = "Пока нет результатов пользователей."
+    await message.answer(f"{question_stats}\n\n{users_stats}")
 
 
 @router.message(Command("score"))

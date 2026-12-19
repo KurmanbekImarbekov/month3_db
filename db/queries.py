@@ -61,3 +61,27 @@ GET_SCORE_BY_USER_ID = """
             WHERE user_id = ?
 """
 
+
+GET_HARDEST_QUESTION = """
+    SELECT q.id, q.question_text, COUNT(r.id) AS attempts,
+           COALESCE(SUM(r.is_correct), 0) AS correct
+    FROM questions q
+    LEFT JOIN results r ON r.question_id = q.id
+    GROUP BY q.id
+    HAVING COUNT(r.id) > 0
+    ORDER BY (1.0 * COALESCE(SUM(r.is_correct), 0) / COUNT(r.id)) ASC,
+             COUNT(r.id) DESC, q.id ASC
+    LIMIT 1
+"""
+
+GET_TOP_USERS = """
+    SELECT u.username, u.telegram_id,
+           COALESCE(SUM(r.is_correct), 0) AS correct,
+           COUNT(r.id) AS total
+    FROM users u
+    JOIN results r ON r.user_id = u.id
+    GROUP BY u.id
+    ORDER BY correct DESC, total DESC, u.id ASC
+    LIMIT 3
+"""
+
